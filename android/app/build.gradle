@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.retro.superretrobros'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "com.retro.superretrobros"
