@@ -1,0 +1,1668 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Super Retro Bros</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    body {
+      background-color: #0f172a;
+      font-family: 'Courier New', Courier, monospace;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    #game-container {
+      position: relative;
+      width: 100vw;
+      max-width: 800px;
+      height: 56.25vw;
+      max-height: 450px;
+      background: #000;
+      border: 4px solid #334155;
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      overflow: hidden;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background-color: #5c94fc;
+    }
+    #controls {
+      position: fixed;
+      bottom: 12px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px;
+      pointer-events: none;
+      z-index: 100;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .touch-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+      border: 3px solid rgba(255, 255, 255, 0.6);
+      color: white;
+      font-weight: bold;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      backdrop-filter: blur(4px);
+    }
+    .touch-btn:active, .touch-btn.active {
+      background: rgba(239, 68, 68, 0.7);
+      transform: scale(0.95);
+    }
+    #top-bar {
+      width: 100%;
+      max-width: 800px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 12px;
+      background: #1e293b;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    .game-overlay-btn {
+      display: inline-block;
+      margin: 10px 12px;
+      padding: 12px 24px;
+      font-family: 'Courier New', Courier, monospace;
+      font-weight: bold;
+      font-size: 16px;
+      color: white;
+      border: 2px solid white;
+      border-radius: 6px;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    .btn-continue { background: #22c55e; }
+    .btn-restart { background: #ef4444; }
+  </style>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#1e293b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" href="./icon-192.svg" type="image/svg+xml">
+</head>
+<body>
+  <div id="top-bar">
+    <span>SUPER RETRO BROS</span>
+  </div>
+  
+  <div id="game-container">
+    <canvas id="canvas" width="800" height="450"></canvas>
+  </div>
+
+  <div id="controls">
+    <div class="btn-group">
+      <div class="touch-btn" id="btn-left">◀</div>
+      <div class="touch-btn" id="btn-right">▶</div>
+      <div class="touch-btn" id="btn-up" style="background: rgba(34, 197, 94, 0.4);">▲</div>
+      <div class="touch-btn" id="btn-down" style="background: rgba(59, 130, 246, 0.4);">▼</div>
+    </div>
+    <div class="btn-group">
+      <div class="touch-btn" id="btn-run" style="background: rgba(234, 179, 8, 0.4);">B/🔥</div>
+      <div class="touch-btn" id="btn-jump" style="background: rgba(239, 68, 68, 0.4);">A</div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // Audio Synth
+    let audioCtx = null;
+    function initAudio() {
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    function playSound(type) {
+      if(!audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+
+        if (type === 'jump') {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(150, now);
+          osc.frequency.exponentialRampToValueAtTime(600, now + 0.15);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.15);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        } else if (type === 'swim') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(250, now);
+          osc.frequency.exponentialRampToValueAtTime(450, now + 0.2);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.2);
+          osc.start(now);
+          osc.stop(now + 0.2);
+        } else if (type === 'coin') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(987.77, now);
+          osc.frequency.setValueAtTime(1318.51, now + 0.08);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } else if (type === 'pipe') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.exponentialRampToValueAtTime(80, now + 0.35);
+          gain.gain.setValueAtTime(0.4, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } else if (type === 'vine') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(400, now);
+          osc.frequency.linearRampToValueAtTime(800, now + 0.4);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.4);
+          osc.start(now);
+          osc.stop(now + 0.4);
+        } else if (type === 'powerup') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.exponentialRampToValueAtTime(800, now + 0.3);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } else if (type === 'oneup') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(330, now);
+          osc.frequency.setValueAtTime(392, now + 0.08);
+          osc.frequency.setValueAtTime(659, now + 0.16);
+          osc.frequency.setValueAtTime(523, now + 0.24);
+          osc.frequency.setValueAtTime(587, now + 0.32);
+          osc.frequency.setValueAtTime(784, now + 0.40);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.5);
+          osc.start(now);
+          osc.stop(now + 0.5);
+        } else if (type === 'break') {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.exponentialRampToValueAtTime(40, now + 0.12);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.12);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else if (type === 'fireball') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(600, now);
+          osc.frequency.exponentialRampToValueAtTime(150, now + 0.1);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        } else if (type === 'stomp') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(120, now);
+          osc.frequency.linearRampToValueAtTime(40, now + 0.1);
+          gain.gain.setValueAtTime(0.4, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        } else if (type === 'shell_kick') {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(200, now);
+          osc.frequency.exponentialRampToValueAtTime(500, now + 0.1);
+          gain.gain.setValueAtTime(0.4, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        } else if (type === 'win') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.setValueAtTime(554.37, now + 0.12);
+          osc.frequency.setValueAtTime(659.25, now + 0.24);
+          osc.frequency.setValueAtTime(880, now + 0.36);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.6);
+          osc.start(now);
+          osc.stop(now + 0.6);
+        }
+      } catch(e){}
+    }
+
+    // World & Camera
+    const GRAVITY = 0.55;
+    const WATER_GRAVITY = 0.15;
+    let cameraX = 0;
+    let score = 0;
+    let coins = 0;
+    let lives = 3;
+    let currentLevel = 1;
+    const MAX_LEVELS = 12;
+    let gameOver = false;
+    let gameWon = false;
+    let levelTransition = false;
+
+    let currentZone = 'main';
+
+    const player = {
+      x: 60,
+      y: 300,
+      width: 28,
+      height: 38,
+      state: 0,
+      vx: 0,
+      vy: 0,
+      speed: 3.8,
+      jumpForce: -13.0,
+      grounded: false,
+      facing: 'right',
+      invulnerableTimer: 0,
+      climbing: false
+    };
+
+    // Arrays
+    const blocks = [];
+    const goombas = [];
+    const koopas = [];
+    const piranhas = [];
+    const cheeps = [];
+    const powerups = [];
+    const fireballs = [];
+    const particles = [];
+    const vines = [];
+    const bowsers = [];
+    const dragonFireballs = [];
+
+    function updatePlayerDimensions() {
+      player.height = player.state === 0 ? 38 : 54;
+    }
+
+    function isWaterLevel(levelNum) {
+      return levelNum === 2 || levelNum === 6 || levelNum === 10;
+    }
+
+    function isCastleLevel(levelNum) {
+      return levelNum % 4 === 0;
+    }
+
+    function addCoin() {
+      coins++;
+      score += 200;
+      playSound('coin');
+      if (coins % 50 === 0) {
+        lives++;
+        playSound('oneup');
+      }
+    }
+
+    function createBrickParticles(x, y) {
+      for (let i = 0; i < 4; i++) {
+        particles.push({
+          x: x + 16,
+          y: y + 16,
+          vx: (i % 2 === 0 ? -2 : 2),
+          vy: (i < 2 ? -6 : -3),
+          life: 25
+        });
+      }
+    }
+
+    function buildLevel(levelNum) {
+      blocks.length = 0;
+      goombas.length = 0;
+      koopas.length = 0;
+      piranhas.length = 0;
+      cheeps.length = 0;
+      powerups.length = 0;
+      fireballs.length = 0;
+      particles.length = 0;
+      vines.length = 0;
+      bowsers.length = 0;
+      dragonFireballs.length = 0;
+      levelTransition = false;
+      currentZone = 'main';
+
+      const inWater = isWaterLevel(levelNum);
+      const inCastle = isCastleLevel(levelNum);
+      const worldWidth = 6400 + ((levelNum - 1) % 4) * 600;
+
+      const gaps = {
+        1: [[640, 736], [1400, 1496], [2400, 2496], [3600, 3696], [4800, 4896]],
+        2: [],
+        3: [[400, 496], [1100, 1196], [1900, 1996], [2800, 2896], [4200, 4296]],
+        4: [[800, 960], [2000, 2160], [3400, 3560], [4600, 4760], [5800, 6000]],
+        5: [[350, 446], [1000, 1096], [1800, 1896], [2700, 2796], [4000, 4096]],
+        6: [],
+        7: [[400, 496], [1150, 1246], [2000, 2096], [2900, 2996], [4100, 4196]],
+        8: [[700, 860], [1800, 1960], [3000, 3160], [4400, 4560], [5600, 5800]],
+        9: [[500, 596], [1300, 1396], [2400, 2496], [3500, 3596], [4700, 4796]],
+        10: [],
+        11: [[400, 496], [1200, 1296], [2100, 2196], [3200, 3296], [4500, 4596]],
+        12: [[600, 760], [1600, 1760], [2800, 2960], [4000, 4160], [5400, 5600]]
+      };
+
+      const levelGaps = gaps[levelNum] || gaps[1];
+
+      for (let x = 0; x < worldWidth; x += 32) {
+        let isGap = false;
+        for (let g of levelGaps) {
+          if (x >= g[0] && x <= g[1]) {
+            isGap = true;
+            break;
+          }
+        }
+        if (!isGap) {
+          blocks.push({ x: x, y: 386, w: 32, h: 64, type: inCastle ? 'castle_ground' : 'ground', zone: 'main' });
+        } else if (inCastle) {
+          blocks.push({ x: x, y: 418, w: 32, h: 32, type: 'lava', zone: 'main' });
+        }
+      }
+
+      for (let g of levelGaps) {
+        const midGapX = Math.floor((g[0] + g[1]) / 2 / 32) * 32;
+        blocks.push({ x: midGapX, y: 310, w: 32, h: 16, type: 'stepping_platform', zone: 'main' });
+      }
+
+      // SUBTERRANEAN ROOM
+      for (let sx = 10000; sx < 10800; sx += 32) {
+        blocks.push({ x: sx, y: 386, w: 32, h: 64, type: 'ground', zone: 'sub_pipe' });
+      }
+      for (let sx = 10000; sx < 10800; sx += 32) {
+        blocks.push({ x: sx, y: 60, w: 32, h: 32, type: 'brick', zone: 'sub_pipe' });
+      }
+      blocks.push({ x: 10060, y: 92, w: 48, h: 60, type: 'pipe', zone: 'sub_pipe' });
+      blocks.push({ x: 10110, y: 260, type: 'question', content: 'adaptive_powerup', zone: 'sub_pipe', w: 32, h: 32 });
+
+      for (let cx = 10180; cx < 10600; cx += 64) {
+        blocks.push({ x: cx, y: 260, type: 'question', content: 'coin', zone: 'sub_pipe', w: 32, h: 32 });
+        blocks.push({ x: cx + 16, y: 330, w: 24, h: 24, type: 'coin_item', zone: 'sub_pipe', collected: false });
+        blocks.push({ x: cx + 40, y: 330, w: 24, h: 24, type: 'coin_item', zone: 'sub_pipe', collected: false });
+      }
+
+      const enterablePipeCandidateX = [1800, 2400, 3100, 3600];
+      const selectedEnterableX = enterablePipeCandidateX[(levelNum * 3) % enterablePipeCandidateX.length];
+
+      blocks.push({ x: 10680, y: 326, w: 60, h: 60, type: 'pipe_exit_horizontal', zone: 'sub_pipe', returnX: selectedEnterableX + 300, returnY: 330 });
+
+      // EXPANDED SKY HEAVEN ROOM
+      for (let kx = 20000; kx < 22000; kx += 32) {
+        blocks.push({ x: kx, y: 386, w: 32, h: 32, type: 'cloud_ground', zone: 'sky_heaven' });
+      }
+
+      blocks.push({ x: 20120, y: 240, type: 'question', content: '1up', zone: 'sky_heaven', w: 32, h: 32 });
+      blocks.push({ x: 20260, y: 240, type: 'question', content: 'adaptive_powerup', zone: 'sky_heaven', w: 32, h: 32 });
+
+      for (let kx = 20350; kx < 21900; kx += 48) {
+        blocks.push({ x: kx, y: 240, type: 'question', content: 'coin', zone: 'sky_heaven', w: 32, h: 32 });
+        blocks.push({ x: kx + 12, y: 310, w: 24, h: 24, type: 'coin_item', zone: 'sky_heaven', collected: false });
+        blocks.push({ x: kx + 28, y: 310, w: 24, h: 24, type: 'coin_item', zone: 'sky_heaven', collected: false });
+      }
+
+      const vineCandidateX = [1500, 2200, 2900, 3500, 4400, 5100];
+      const baseLayouts = {};
+
+      for (let l = 1; l <= MAX_LEVELS; l++) {
+        const vX = vineCandidateX[(l * 5) % vineCandidateX.length];
+        const layoutWater = isWaterLevel(l);
+        const layoutCastle = isCastleLevel(l);
+        const pEnterX = enterablePipeCandidateX[(l * 3) % enterablePipeCandidateX.length];
+
+        baseLayouts[l] = [
+          {x: 200, y: 270, type: 'question', content: 'mushroom', zone: 'main'},
+          {x: 400, y: 300, type: 'brick', zone: 'main'},
+          {x: 432, y: 300, type: 'question', content: 'coin', zone: 'main'},
+          {x: 464, y: 300, type: 'brick', zone: 'main'},
+          {x: 1000, y: 311, type: 'pipe', w: 48, h: 75, zone: 'main', piranha: !layoutWater && !layoutCastle},
+          {x: pEnterX, y: 311, type: 'pipe_enterable', w: 48, h: 75, zone: 'main', targetZone: 'sub_pipe', targetX: 10070, targetY: 160, piranha: false},
+          {x: 1600, y: 260, type: 'brick', zone: 'main'},
+          {x: 1632, y: 260, type: 'question', content: 'flower', zone: 'main'},
+          {x: pEnterX + 300, y: 326, type: 'pipe_return_dest', w: 48, h: 60, zone: 'main', piranha: false},
+          {x: vX, y: 270, type: 'question', content: 'vine', zone: 'main'},
+          {x: 3900, y: 326, type: 'sky_return_dest', w: 48, h: 60, zone: 'main', piranha: false},
+          {x: 4200, y: 250, type: 'question', content: '1up', zone: 'main'},
+          {x: 5400, y: 311, type: 'pipe', w: 48, h: 75, zone: 'main', piranha: !layoutWater && !layoutCastle},
+          {x: 6400, y: 130, type: 'flagpole', w: 10, h: 256, zone: 'main'},
+          {x: 6480, y: 290, type: 'castle', w: 96, h: 96, zone: 'main'}
+        ];
+
+        if (layoutCastle) {
+          bowsers.push({
+            x: 5900,
+            y: 330,
+            w: 52,
+            h: 56,
+            hp: 2,
+            vx: -0.6,
+            fireCooldown: 180,
+            alive: true,
+            zone: 'main'
+          });
+        }
+
+        if (layoutWater) {
+          for (let wx = 300; wx < 6000; wx += 120) {
+            baseLayouts[l].push({ x: wx, y: 330, w: 24, h: 24, type: 'coin_item', zone: 'main', collected: false });
+          }
+        }
+      }
+
+      const currentLayout = baseLayouts[levelNum] || baseLayouts[1];
+
+      currentLayout.forEach(b => {
+        blocks.push({
+          x: b.x,
+          y: b.y,
+          w: b.w || 32,
+          h: b.h || 32,
+          type: b.type,
+          content: b.content || 'coin',
+          hit: false,
+          zone: b.zone || 'main',
+          targetZone: b.targetZone,
+          targetX: b.targetX,
+          targetY: b.targetY,
+          returnX: b.returnX,
+          returnY: b.returnY
+        });
+
+        if (b.piranha && (b.type === 'pipe' || b.type === 'pipe_enterable' || b.type === 'pipe_return_dest')) {
+          piranhas.push({
+            pipeX: b.x,
+            pipeY: b.y,
+            pipeW: b.w,
+            x: b.x + 10,
+            y: b.y,
+            w: 28,
+            h: 34,
+            timer: Math.random() * 100,
+            offsetY: 0,
+            state: 'hidden',
+            alive: true,
+            zone: b.zone || 'main'
+          });
+        }
+      });
+
+      if (!inWater && !inCastle) {
+        const goombaPositions = [450, 950, 1750, 2700, 3800, 4900];
+        goombaPositions.forEach(gx => {
+          goombas.push({
+            x: gx,
+            y: 354,
+            w: 30,
+            h: 30,
+            vx: -1.2 - (levelNum * 0.15),
+            alive: true,
+            zone: 'main'
+          });
+        });
+
+        const koopaPositions = [1300, 2100, 3200, 4300, 5400];
+        koopaPositions.forEach(kx => {
+          koopas.push({
+            x: kx,
+            y: 342,
+            w: 30,
+            h: 44,
+            vx: -1.3 - (levelNum * 0.15),
+            alive: true,
+            isShell: false,
+            shellMoving: false,
+            zone: 'main'
+          });
+        });
+      } else if (inWater) {
+        const cheepPositions = [600, 1100, 1800, 2500, 3400, 4200, 5000, 5600];
+        cheepPositions.forEach(cx => {
+          cheeps.push({
+            x: cx,
+            y: 200 + Math.random() * 120,
+            w: 28,
+            h: 24,
+            vx: -1.5,
+            vy: 0,
+            alive: true,
+            zone: 'main'
+          });
+        });
+      } else if (inCastle) {
+        [1200, 2500, 3800, 5000].forEach(gx => {
+          goombas.push({ x: gx, y: 354, w: 30, h: 30, vx: -1.2, alive: true, zone: 'main' });
+        });
+      }
+    }
+
+    // Input state
+    const keys = { left: false, right: false, up: false, down: false, jump: false, run: false };
+    let canShoot = true;
+
+    function shootFireball() {
+      if (player.state === 2 && canShoot && !player.climbing) {
+        canShoot = false;
+        fireballs.push({
+          x: player.facing === 'right' ? player.x + player.width : player.x - 12,
+          y: player.y + 12,
+          w: 14,
+          h: 14,
+          vx: player.facing === 'right' ? 7 : -7,
+          vy: 2,
+          zone: currentZone
+        });
+        playSound('fireball');
+        setTimeout(() => { canShoot = true; }, 250);
+      }
+    }
+
+    window.addEventListener('keydown', e => {
+      initAudio();
+      if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+      if (e.key === 'ArrowUp' || e.key === 'w') keys.up = true;
+      if (e.key === 'ArrowDown' || e.key === 's') keys.down = true;
+      if (e.key === ' ') keys.jump = true;
+      if (e.shiftKey || e.key === 'f') {
+        keys.run = true;
+        shootFireball();
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+      if (e.key === 'ArrowUp' || e.key === 'w') keys.up = false;
+      if (e.key === 'ArrowDown' || e.key === 's') keys.down = false;
+      if (e.key === ' ') keys.jump = false;
+      if (!e.shiftKey && e.key !== 'f') keys.run = false;
+    });
+
+    function setupTouch(id, keyProp, actionFn) {
+      const el = document.getElementById(id);
+      if(!el) return;
+      const start = (e) => {
+        e.preventDefault();
+        initAudio();
+        keys[keyProp] = true;
+        el.classList.add('active');
+        if(actionFn) actionFn();
+        if(navigator.vibrate) navigator.vibrate(15);
+      };
+      const end = (e) => {
+        e.preventDefault();
+        keys[keyProp] = false;
+        el.classList.remove('active');
+      };
+      el.addEventListener('touchstart', start);
+      el.addEventListener('touchend', end);
+      el.addEventListener('mousedown', start);
+      el.addEventListener('mouseup', end);
+    }
+    setupTouch('btn-left', 'left');
+    setupTouch('btn-right', 'right');
+    setupTouch('btn-up', 'up');
+    setupTouch('btn-down', 'down');
+    setupTouch('btn-jump', 'jump');
+    setupTouch('btn-run', 'run', shootFireball);
+
+    function nextLevel() {
+      if (levelTransition) return;
+      levelTransition = true;
+      playSound('win');
+      score += 1000;
+
+      setTimeout(() => {
+        if (currentLevel < MAX_LEVELS) {
+          currentLevel++;
+          cameraX = 0;
+          buildLevel(currentLevel);
+          resetPlayerPositionOnly();
+        } else {
+          gameWon = true;
+        }
+      }, 1000);
+    }
+
+    function takeDamage() {
+      if (player.invulnerableTimer > 0) return;
+
+      if (player.state > 0) {
+        player.state = 0;
+        updatePlayerDimensions();
+        player.invulnerableTimer = 60;
+        playSound('stomp');
+      } else {
+        lives--;
+        if (lives <= 0) {
+          gameOver = true;
+        } else {
+          resetPlayerFull();
+        }
+      }
+    }
+
+    let jumpPressBuffer = false;
+
+    function update() {
+      if (gameOver || gameWon || levelTransition) return;
+
+      if (player.invulnerableTimer > 0) player.invulnerableTimer--;
+
+      const inWater = isWaterLevel(currentLevel) && currentZone === 'main';
+
+      let overlappingVine = null;
+      vines.forEach(v => {
+        if (v.zone === currentZone) {
+          const vineHitbox = { x: v.x - 12, y: v.y, w: v.w + 24, h: v.h };
+          if (checkRectOverlap(player, vineHitbox)) {
+            overlappingVine = v;
+          }
+        }
+      });
+
+      if (overlappingVine && (keys.up || keys.down || keys.jump)) {
+        player.climbing = true;
+        player.x = overlappingVine.x - 6;
+      }
+
+      if (player.climbing) {
+        player.vx = 0;
+        player.vy = 0;
+        player.grounded = false;
+
+        if (keys.up || keys.jump) {
+          player.vy = -3.5;
+        } else if (keys.down) {
+          player.vy = 3.5;
+        }
+
+        if (keys.left) player.x -= 1.5;
+        if (keys.right) player.x += 1.5;
+
+        if (keys.up && Math.random() < 0.1) playSound('vine');
+
+        if (player.y <= 10 && currentZone === 'main') {
+          currentZone = 'sky_heaven';
+          player.climbing = false;
+          player.x = 20040;
+          player.y = 300;
+          cameraX = 20040 - 200;
+          playSound('win');
+          return;
+        }
+
+        if (!overlappingVine) {
+          player.climbing = false;
+        }
+      } else {
+        const moveSpeed = keys.run ? player.speed * 1.4 : player.speed;
+
+        if (keys.left) {
+          player.vx = -moveSpeed;
+          player.facing = 'left';
+        } else if (keys.right) {
+          player.vx = moveSpeed;
+          player.facing = 'right';
+        } else {
+          player.vx *= 0.7;
+        }
+
+        if (inWater) {
+          player.vy += WATER_GRAVITY;
+          if (player.vy > 3.0) player.vy = 3.0;
+
+          if ((keys.jump || keys.up) && !jumpPressBuffer) {
+            player.vy = -6.5;
+            jumpPressBuffer = true;
+            playSound('swim');
+          }
+          if (!keys.jump && !keys.up) {
+            jumpPressBuffer = false;
+          }
+        } else {
+          if ((keys.jump || keys.up) && player.grounded) {
+            player.vy = player.jumpForce;
+            player.grounded = false;
+            playSound('jump');
+          }
+          player.vy += GRAVITY;
+        }
+      }
+
+      // Move X
+      player.x += player.vx;
+      const zoneMinX = currentZone === 'sub_pipe' ? 10000 : currentZone === 'sky_heaven' ? 20000 : 0;
+      if (player.x < zoneMinX) player.x = zoneMinX;
+
+      if (currentZone === 'sky_heaven' && (player.x >= 22000 || player.y > 420)) {
+        currentZone = 'main';
+        player.x = 3900;
+        player.y = 200;
+        player.vx = 0;
+        player.vy = 0;
+        cameraX = player.x - 200;
+        playSound('pipe');
+        return;
+      }
+
+      if (currentZone === 'sub_pipe' && player.x + player.width >= 10680) {
+        currentZone = 'main';
+        const exitDestX = blocks.find(b => b.type === 'pipe_exit_horizontal' && b.zone === 'sub_pipe')?.returnX || 2300;
+        player.x = exitDestX;
+        player.y = 320;
+        player.vx = 0;
+        player.vy = 0;
+        cameraX = player.x - 200;
+        playSound('pipe');
+        return;
+      }
+
+      // X Collisions
+      blocks.forEach(b => {
+        if (b.zone !== currentZone) return;
+        if (b.type === 'flagpole') {
+          if (checkRectOverlap(player, b)) nextLevel();
+          return;
+        }
+        if (b.type === 'castle' || b.type === 'coin_item' || b.type === 'pipe_exit_horizontal' || b.type === 'lava') return;
+
+        if (checkRectOverlap(player, b)) {
+          if (player.vx > 0) player.x = b.x - player.width;
+          else if (player.vx < 0) player.x = b.x + b.w;
+        }
+      });
+
+      // Move Y
+      player.y += player.vy;
+      if (!player.climbing) player.grounded = false;
+
+      if (inWater && !player.climbing && player.y < 40) player.y = 40;
+
+      // Y Collisions & Block Interactions
+      for (let i = blocks.length - 1; i >= 0; i--) {
+        const b = blocks[i];
+        if (b.zone !== currentZone) continue;
+        if (b.type === 'flagpole' || b.type === 'castle' || b.type === 'pipe_exit_horizontal') continue;
+
+        if (b.type === 'lava') {
+          if (checkRectOverlap(player, b)) {
+            takeDamage();
+          }
+          continue;
+        }
+
+        if (b.type === 'coin_item') {
+          if (!b.collected && checkRectOverlap(player, b)) {
+            b.collected = true;
+            addCoin();
+            blocks.splice(i, 1);
+          }
+          continue;
+        }
+
+        if (checkRectOverlap(player, b)) {
+          if (player.vy > 0) {
+            player.y = b.y - player.height;
+            player.vy = 0;
+            player.grounded = true;
+
+            if (b.type === 'pipe_enterable' && keys.down) {
+              currentZone = b.targetZone;
+              player.x = b.targetX;
+              player.y = b.targetY;
+              cameraX = 10000;
+              playSound('pipe');
+            }
+          } else if (player.vy < 0) {
+            player.y = b.y + b.h;
+            player.vy = 0;
+
+            if (b.type === 'question' && !b.hit) {
+              b.hit = true;
+
+              if (b.content === 'adaptive_powerup') {
+                const actualItem = player.state === 0 ? 'mushroom' : 'flower';
+                powerups.push({ x: b.x + 4, y: b.y - 28, w: 24, h: 24, type: actualItem, vx: (actualItem === 'mushroom' ? 1.5 : 0), vy: 0, zone: currentZone });
+                playSound('powerup');
+              } else if (b.content === 'coin') {
+                addCoin();
+              } else if (b.content === 'mushroom') {
+                powerups.push({ x: b.x + 4, y: b.y - 28, w: 24, h: 24, type: 'mushroom', vx: 1.5, vy: 0, zone: currentZone });
+                playSound('powerup');
+              } else if (b.content === 'flower') {
+                powerups.push({ x: b.x + 4, y: b.y - 28, w: 24, h: 24, type: 'flower', vx: 0, vy: 0, zone: currentZone });
+                playSound('powerup');
+              } else if (b.content === '1up') {
+                powerups.push({ x: b.x + 4, y: b.y - 28, w: 24, h: 24, type: '1up', vx: 1.5, vy: 0, zone: currentZone });
+                playSound('oneup');
+              } else if (b.content === 'vine') {
+                vines.push({ x: b.x + 8, y: 0, w: 16, h: b.y, zone: currentZone });
+                playSound('vine');
+              }
+            } else if (b.type === 'brick') {
+              if (player.state > 0) {
+                createBrickParticles(b.x, b.y);
+                blocks.splice(i, 1);
+                score += 50;
+                playSound('break');
+              } else {
+                playSound('stomp');
+              }
+            }
+          }
+        }
+      }
+
+      // Update Particles
+      particles.forEach((pt, pIdx) => {
+        pt.x += pt.vx;
+        pt.vy += GRAVITY;
+        pt.y += pt.vy;
+        pt.life--;
+        if (pt.life <= 0) particles.splice(pIdx, 1);
+      });
+
+      // Update Powerups
+      powerups.forEach((p, index) => {
+        if (p.zone !== currentZone) return;
+
+        if (p.type === 'mushroom' || p.type === '1up') {
+          p.vy += (inWater ? WATER_GRAVITY * 0.5 : GRAVITY * 0.5);
+          p.x += p.vx;
+          p.y += p.vy;
+
+          blocks.forEach(b => {
+            if (b.zone === currentZone && b.type !== 'flagpole' && b.type !== 'castle' && b.type !== 'pipe_exit_horizontal' && b.type !== 'lava' && checkRectOverlap(p, b)) {
+              if (p.vy > 0) { p.y = b.y - p.h; p.vy = 0; }
+              else { p.vx *= -1; }
+            }
+          });
+        }
+
+        if (checkRectOverlap(player, p)) {
+          if (p.type === 'mushroom') {
+            if (player.state === 0) player.state = 1;
+            score += 500;
+            playSound('powerup');
+          } else if (p.type === 'flower') {
+            player.state = 2;
+            score += 1000;
+            playSound('powerup');
+          } else if (p.type === '1up') {
+            lives++;
+            score += 1000;
+            playSound('oneup');
+          }
+          updatePlayerDimensions();
+          powerups.splice(index, 1);
+        }
+      });
+
+      // Update Bowser / Dragon Boss
+      bowsers.forEach(bowser => {
+        if (bowser.zone !== currentZone || !bowser.alive) return;
+
+        bowser.x += bowser.vx;
+        if (bowser.x < 5750 || bowser.x > 6050) bowser.vx *= -1;
+
+        bowser.fireCooldown--;
+        if (bowser.fireCooldown <= 0) {
+          bowser.fireCooldown = 190;
+          dragonFireballs.push({
+            x: bowser.x - 10,
+            y: bowser.y + 18,
+            w: 18,
+            h: 12,
+            vx: -1.8,
+            zone: currentZone
+          });
+          playSound('fireball');
+        }
+
+        if (checkRectOverlap(player, bowser)) {
+          if (player.vy > 0 && player.y + player.height - player.vy <= bowser.y + 16) {
+            bowser.hp--;
+            player.vy = -8;
+            playSound('stomp');
+            if (bowser.hp <= 0) {
+              bowser.alive = false;
+              score += 2000;
+            }
+          } else {
+            takeDamage();
+          }
+        }
+      });
+
+      // Update Dragon Fireballs
+      for (let dfIdx = dragonFireballs.length - 1; dfIdx >= 0; dfIdx--) {
+        const df = dragonFireballs[dfIdx];
+        if (!isCastleLevel(currentLevel) || df.zone !== currentZone) {
+          dragonFireballs.splice(dfIdx, 1);
+          continue;
+        }
+        df.x += df.vx;
+        if (checkRectOverlap(player, df)) {
+          takeDamage();
+          dragonFireballs.splice(dfIdx, 1);
+        } else if (df.x < cameraX - 150) {
+          dragonFireballs.splice(dfIdx, 1);
+        }
+      }
+
+      // Update Piranha Plants
+      piranhas.forEach(pir => {
+        if (pir.zone !== currentZone || !pir.alive) return;
+
+        pir.timer += 0.035;
+        const playerNearPipe = Math.abs(player.x - (pir.pipeX + pir.pipeW / 2)) < 60;
+
+        const cycle = Math.sin(pir.timer);
+        if (cycle > 0) {
+          if (playerNearPipe && pir.offsetY <= 0) {
+            pir.offsetY = 0;
+          } else {
+            pir.offsetY = cycle * 34;
+          }
+        } else {
+          pir.offsetY = 0;
+        }
+
+        if (pir.offsetY > 4) {
+          const pirHitbox = { x: pir.x, y: pir.pipeY - pir.offsetY, w: pir.w, h: pir.offsetY };
+          if (checkRectOverlap(player, pirHitbox)) {
+            takeDamage();
+          }
+        }
+      });
+
+      // Update Cheep Cheeps
+      cheeps.forEach(c => {
+        if (c.zone !== currentZone || !c.alive) return;
+        c.x += c.vx;
+        c.y += Math.sin(c.x * 0.05) * 0.8;
+
+        if (checkRectOverlap(player, c)) {
+          takeDamage();
+        }
+      });
+
+      // Update Fireballs
+      for (let fbIdx = fireballs.length - 1; fbIdx >= 0; fbIdx--) {
+        const fb = fireballs[fbIdx];
+        if (fb.zone !== currentZone) continue;
+
+        fb.x += fb.vx;
+        fb.vy += (inWater ? WATER_GRAVITY * 0.4 : GRAVITY * 0.4);
+        fb.y += fb.vy;
+
+        let fbRemoved = false;
+
+        blocks.forEach(b => {
+          if (b.zone === currentZone && b.type !== 'flagpole' && b.type !== 'castle' && b.type !== 'pipe_exit_horizontal' && b.type !== 'lava' && checkRectOverlap(fb, b)) {
+            if (fb.vy > 0) {
+              fb.y = b.y - fb.h;
+              fb.vy = -4.5;
+            } else {
+              fireballs.splice(fbIdx, 1);
+              fbRemoved = true;
+            }
+          }
+        });
+
+        if (fbRemoved) continue;
+
+        for (let bIdx = 0; bIdx < bowsers.length; bIdx++) {
+          const bowser = bowsers[bIdx];
+          if (bowser.zone === currentZone && bowser.alive) {
+            if (checkRectOverlap(fb, bowser)) {
+              bowser.hp--;
+              playSound('stomp');
+              fireballs.splice(fbIdx, 1);
+              fbRemoved = true;
+              if (bowser.hp <= 0) {
+                bowser.alive = false;
+                score += 2000;
+              }
+              break;
+            }
+          }
+        }
+
+        if (fbRemoved) continue;
+
+        for (let gIdx = 0; gIdx < goombas.length; gIdx++) {
+          const g = goombas[gIdx];
+          if (g.zone === currentZone && g.alive) {
+            const enemyHitbox = { x: g.x - 3, y: g.y - 3, w: g.w + 6, h: g.h + 6 };
+            if (checkRectOverlap(fb, enemyHitbox)) {
+              g.alive = false;
+              score += 200;
+              playSound('stomp');
+              fireballs.splice(fbIdx, 1);
+              fbRemoved = true;
+              break;
+            }
+          }
+        }
+
+        if (fbRemoved) continue;
+
+        for (let kIdx = 0; kIdx < koopas.length; kIdx++) {
+          const k = koopas[kIdx];
+          if (k.zone === currentZone && k.alive) {
+            const enemyHitbox = { x: k.x - 3, y: k.y - 3, w: k.w + 6, h: k.h + 6 };
+            if (checkRectOverlap(fb, enemyHitbox)) {
+              k.alive = false;
+              score += 300;
+              playSound('stomp');
+              fireballs.splice(fbIdx, 1);
+              fbRemoved = true;
+              break;
+            }
+          }
+        }
+
+        if (fbRemoved) continue;
+
+        for (let cIdx = 0; cIdx < cheeps.length; cIdx++) {
+          const c = cheeps[cIdx];
+          if (c.zone === currentZone && c.alive) {
+            const enemyHitbox = { x: c.x - 3, y: c.y - 3, w: c.w + 6, h: c.h + 6 };
+            if (checkRectOverlap(fb, enemyHitbox)) {
+              c.alive = false;
+              score += 200;
+              playSound('stomp');
+              fireballs.splice(fbIdx, 1);
+              fbRemoved = true;
+              break;
+            }
+          }
+        }
+
+        if (fbRemoved) continue;
+
+        for (let pIdx = 0; pIdx < piranhas.length; pIdx++) {
+          const pir = piranhas[pIdx];
+          if (pir.zone !== currentZone && pir.alive && pir.offsetY > 4) {
+            const pirHitbox = { x: pir.x - 2, y: pir.pipeY - pir.offsetY, w: pir.w + 4, h: pir.offsetY };
+            if (checkRectOverlap(fb, pirHitbox)) {
+              pir.alive = false;
+              score += 200;
+              playSound('stomp');
+              fireballs.splice(fbIdx, 1);
+              fbRemoved = true;
+              break;
+            }
+          }
+        }
+
+        if (fbRemoved) continue;
+
+        if (fb.x > cameraX + 850 || fb.x < cameraX - 50 || fb.y > 450) {
+          fireballs.splice(fbIdx, 1);
+        }
+      }
+
+      // Pit Fall Death
+      if (player.y > 450) {
+        if (currentZone === 'sky_heaven') {
+          currentZone = 'main';
+          player.x = 3900;
+          player.y = 200;
+          player.vx = 0;
+          player.vy = 0;
+          cameraX = player.x - 200;
+          playSound('pipe');
+        } else {
+          lives--;
+          if (lives <= 0) {
+            gameOver = true;
+          } else {
+            resetPlayerFull();
+          }
+        }
+      }
+
+      // Camera Positioning
+      if (currentZone === 'sub_pipe') {
+        cameraX = 10000;
+      } else if (currentZone === 'sky_heaven') {
+        if (player.x - cameraX > 350) cameraX = player.x - 350;
+        if (cameraX < 20000) cameraX = 20000;
+      } else {
+        if (player.x - cameraX > 350) cameraX = player.x - 350;
+        if (cameraX < 0) cameraX = 0;
+      }
+
+      // Update Goombas
+      goombas.forEach(g => {
+        if (g.zone !== currentZone || !g.alive) return;
+        g.x += g.vx;
+
+        blocks.forEach(b => {
+          if (b.zone === currentZone && b.type !== 'flagpole' && b.type !== 'castle' && b.type !== 'pipe_exit_horizontal' && b.type !== 'lava' && checkRectOverlap(g, b)) {
+            g.vx *= -1;
+          }
+        });
+
+        if (checkRectOverlap(player, g)) {
+          if (player.vy > 0 && player.y + player.height - player.vy <= g.y + 12) {
+            g.alive = false;
+            player.vy = -7;
+            score += 100;
+            playSound('stomp');
+          } else {
+            takeDamage();
+          }
+        }
+      });
+
+      // Update Koopas
+      koopas.forEach(k => {
+        if (k.zone !== currentZone || !k.alive) return;
+
+        if (!k.isShell) {
+          k.x += k.vx;
+        } else if (k.shellMoving) {
+          k.x += k.vx;
+
+          goombas.forEach(g => {
+            if (g.zone === currentZone && g.alive && checkRectOverlap(k, g)) {
+              g.alive = false;
+              score += 200;
+              playSound('stomp');
+            }
+          });
+          koopas.forEach(otherK => {
+            if (otherK !== k && otherK.zone === currentZone && otherK.alive && checkRectOverlap(k, otherK)) {
+              otherK.alive = false;
+              score += 200;
+              playSound('stomp');
+            }
+          });
+        }
+
+        blocks.forEach(b => {
+          if (b.zone !== currentZone && b.type !== 'flagpole' && b.type !== 'castle' && b.type !== 'pipe_exit_horizontal' && b.type !== 'lava' && checkRectOverlap(k, b)) {
+            k.vx *= -1;
+          }
+        });
+
+        if (checkRectOverlap(player, k)) {
+          if (player.vy > 0 && player.y + player.height - player.vy <= k.y + 16) {
+            player.vy = -7;
+            if (!k.isShell) {
+              k.isShell = true;
+              k.h = 28;
+              k.y += 16;
+              k.vx = 0;
+              score += 100;
+              playSound('stomp');
+            } else if (!k.shellMoving) {
+              k.shellMoving = true;
+              k.vx = player.facing === 'right' ? 8 : -8;
+              score += 200;
+              playSound('shell_kick');
+            } else {
+              k.shellMoving = false;
+              k.vx = 0;
+              playSound('stomp');
+            }
+          } else {
+            if (k.isShell && !k.shellMoving) {
+              k.shellMoving = true;
+              k.vx = player.x < k.x ? 8 : -8;
+              score += 200;
+              playSound('shell_kick');
+            } else {
+              takeDamage();
+            }
+          }
+        }
+      });
+    }
+
+    function checkRectOverlap(r1, r2) {
+      return r1.x < r2.x + (r2.w || r2.width) &&
+             r1.x + (r1.w || r1.width) > r2.x &&
+             r1.y < r2.y + (r2.h || r2.height) &&
+             r1.y + (r1.h || r1.height) > r2.y;
+    }
+
+    function resetPlayerPositionOnly() {
+      currentZone = 'main';
+      player.x = cameraX + 40;
+      player.y = 200;
+      player.vx = 0;
+      player.vy = 0;
+      player.climbing = false;
+      updatePlayerDimensions();
+    }
+
+    function resetPlayerFull() {
+      currentZone = 'main';
+      player.x = cameraX + 40;
+      player.y = 200;
+      player.vx = 0;
+      player.vy = 0;
+      player.state = 0;
+      player.climbing = false;
+      updatePlayerDimensions();
+    }
+
+    window.continueGame = function() {
+      lives = 3;
+      gameOver = false;
+      cameraX = 0;
+      buildLevel(currentLevel);
+      resetPlayerFull();
+    };
+
+    window.restartGameFromZero = function() {
+      score = 0;
+      coins = 0;
+      lives = 3;
+      currentLevel = 1;
+      cameraX = 0;
+      gameOver = false;
+      gameWon = false;
+      buildLevel(currentLevel);
+      resetPlayerFull();
+    };
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const inWater = isWaterLevel(currentLevel) && currentZone === 'main';
+      const inCastle = isCastleLevel(currentLevel) && currentZone === 'main';
+
+      if (currentZone === 'sub_pipe') {
+        ctx.fillStyle = '#0f172a';
+      } else if (currentZone === 'sky_heaven') {
+        ctx.fillStyle = '#38bdf8';
+      } else if (inWater) {
+        ctx.fillStyle = '#0284c7';
+      } else if (inCastle) {
+        ctx.fillStyle = '#1e1b4b';
+      } else {
+        const skyColors = ['#5c94fc', '#1e1b4b', '#312e81', '#065f46', '#451a03', '#1e293b', '#4c1d95', '#701a75', '#0f766e', '#1e3a8a', '#831843', '#311042'];
+        ctx.fillStyle = skyColors[(currentLevel - 1) % skyColors.length];
+      }
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.save();
+      ctx.translate(-cameraX, 0);
+
+      if (inWater) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+        for (let wy = 80; wy < 400; wy += 80) {
+          ctx.fillRect(cameraX, wy, 800, 4);
+        }
+      }
+
+      vines.forEach(v => {
+        if (v.zone === currentZone) {
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(v.x, v.y, v.w, v.h);
+          ctx.fillStyle = '#15803d';
+          for (let vy = v.y; vy < v.y + v.h; vy += 24) {
+            ctx.fillRect(v.x - 6, vy, 10, 8);
+            ctx.fillRect(v.x + v.w - 4, vy + 12, 10, 8);
+          }
+        }
+      });
+
+      // Piranha Plants
+      piranhas.forEach(pir => {
+        if (pir.zone !== currentZone || !pir.alive || pir.offsetY <= 0) return;
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(pir.x + 14, pir.pipeY - pir.offsetY + 12, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(pir.x + 8, pir.pipeY - pir.offsetY + 8, 4, 0, Math.PI * 2);
+        ctx.arc(pir.x + 20, pir.pipeY - pir.offsetY + 8, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(pir.x + 6, pir.pipeY - pir.offsetY + 16, 16, 4);
+      });
+
+      // Cheep Cheeps
+      cheeps.forEach(c => {
+        if (c.zone !== currentZone || !c.alive) return;
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(c.x + 14, c.y + 12, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(c.x + 18, c.y + 10, 8, 10);
+        ctx.fillRect(c.x - 4, c.y + 6, 8, 12);
+      });
+
+      blocks.forEach(b => {
+        if (b.zone !== currentZone) return;
+
+        if (b.type === 'ground') {
+          ctx.fillStyle = (currentZone === 'sub_pipe') ? '#2563eb' : (inWater) ? '#0284c7' : (currentLevel % 2 === 0) ? '#3b82f6' : '#00a800';
+          ctx.fillRect(b.x, b.y, b.w, 12);
+          ctx.fillStyle = (currentZone === 'sub_pipe') ? '#1d4ed8' : (inWater) ? '#0369a1' : (currentLevel % 2 === 0) ? '#1d4ed8' : '#c84c0c';
+          ctx.fillRect(b.x, b.y + 12, b.w, b.h - 12);
+          ctx.strokeStyle = '#000';
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+        } else if (b.type === 'castle_ground') {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.strokeStyle = '#0f172a';
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+        } else if (b.type === 'lava') {
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(b.x, b.y, b.w, 8);
+        } else if (b.type === 'cloud_ground') {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(b.x + 16, b.y + 16, 20, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (b.type === 'stepping_platform') {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.strokeStyle = '#000';
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+        } else if (b.type === 'brick') {
+          ctx.fillStyle = inCastle ? '#64748b' : '#b84418';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.strokeStyle = '#000';
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+        } else if (b.type === 'question') {
+          ctx.fillStyle = b.hit ? '#808080' : '#fc9838';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.strokeStyle = '#000';
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          if (!b.hit) {
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 20px Courier New';
+            ctx.fillText('?', b.x + 10, b.y + 24);
+          }
+        } else if (b.type === 'coin_item') {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(b.x + 12, b.y + 12, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#d97706';
+          ctx.stroke();
+        } else if (b.type === 'pipe' || b.type === 'pipe_enterable' || b.type === 'pipe_return_dest') {
+          ctx.fillStyle = b.type === 'pipe_enterable' ? '#16a34a' : '#00a800';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = '#00e800';
+          ctx.fillRect(b.x + 4, b.y, 8, b.h);
+          ctx.strokeStyle = '#000';
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          if (b.type === 'pipe_enterable') {
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 12px Courier New';
+            ctx.fillText('▼ ENT', b.x + 4, b.y - 6);
+          }
+        } else if (b.type === 'pipe_exit_horizontal') {
+          ctx.fillStyle = '#00a800';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = '#00e800';
+          ctx.fillRect(b.x, b.y + 4, b.w, 8);
+          ctx.strokeStyle = '#000';
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 12px Courier New';
+          ctx.fillText('SALIDA ▶', b.x + 2, b.y + 36);
+        } else if (b.type === 'flagpole') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = '#fc9838';
+          ctx.beginPath();
+          ctx.arc(b.x + 5, b.y, 12, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (b.type === 'castle') {
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(b.x + 32, b.y + 48, 32, 48);
+        }
+      });
+
+      // Draw Bowser / Dragon Boss
+      bowsers.forEach(bowser => {
+        if (bowser.zone !== currentZone || !bowser.alive) return;
+        ctx.fillStyle = '#15803d';
+        ctx.fillRect(bowser.x, bowser.y, bowser.w, bowser.h);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(bowser.x + 10, bowser.y - 8, 32, 8);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(bowser.x + 6, bowser.y + 10, 8, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bowser.x + 40, bowser.y - 12, 8, 12);
+      });
+
+      // Draw Dragon Fireballs
+      if (isCastleLevel(currentLevel)) {
+        dragonFireballs.forEach(df => {
+          if (df.zone !== currentZone) return;
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.ellipse(df.x + 9, df.y + 6, 9, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.ellipse(df.x + 9, df.y + 6, 5, 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      // Draw Particles
+      ctx.fillStyle = '#b84418';
+      particles.forEach(pt => {
+        ctx.fillRect(pt.x, pt.y, 8, 8);
+      });
+
+      // Draw Powerups
+      powerups.forEach(p => {
+        if (p.zone !== currentZone) return;
+        if (p.type === 'mushroom' || p.type === '1up') {
+          ctx.fillStyle = p.type === '1up' ? '#22c55e' : '#ef4444';
+          ctx.beginPath();
+          ctx.arc(p.x + 12, p.y + 10, 12, Math.PI, 0, false);
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(p.x + 8, p.y + 3, 8, 5);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(p.x + 6, p.y + 10, 12, 12);
+        } else if (p.type === 'flower') {
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(p.x + 10, p.y + 10, 4, 14);
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath();
+          ctx.arc(p.x + 12, p.y + 8, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(p.x + 12, p.y + 8, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // Draw Fireballs
+      fireballs.forEach(fb => {
+        if (fb.zone !== currentZone) return;
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(fb.x + 7, fb.y + 7, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(fb.x + 7, fb.y + 7, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Draw Goombas
+      goombas.forEach(g => {
+        if (g.zone !== currentZone || !g.alive) return;
+        ctx.fillStyle = '#a84000';
+        ctx.beginPath();
+        ctx.arc(g.x + 15, g.y + 15, 15, Math.PI, 0, false);
+        ctx.fillRect(g.x + 3, g.y + 15, 24, 12);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(g.x + 6, g.y + 10, 4, 8);
+        ctx.fillRect(g.x + 20, g.y + 10, 4, 8);
+      });
+
+      // Draw Koopas
+      koopas.forEach(k => {
+        if (k.zone !== currentZone || !k.alive) return;
+
+        if (!k.isShell) {
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(k.x + 15, k.y + 24, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.arc(k.x + 15, k.y + 10, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#000';
+          ctx.fillRect(k.vx < 0 ? k.x + 8 : k.x + 18, k.y + 8, 4, 6);
+        } else {
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(k.x + 15, k.y + 14, 14, Math.PI, 0, false);
+          ctx.fillRect(k.x + 1, k.y + 14, 28, 14);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(k.x + 5, k.y + 18, 20, 6);
+        }
+      });
+
+      // Draw Player
+      if (player.invulnerableTimer % 4 < 2) {
+        const pColor = player.state === 2 ? '#ffffff' : '#e81224';
+        const overalls = player.state === 2 ? '#ef4444' : '#0055ff';
+
+        ctx.fillStyle = pColor;
+        ctx.fillRect(player.x + 4, player.y, player.width - 8, 14);
+        ctx.fillStyle = overalls;
+        ctx.fillRect(player.x + 2, player.y + 14, player.width - 4, player.height - 14);
+        ctx.fillStyle = '#fcb040';
+        ctx.fillRect(player.facing === 'right' ? player.x + 14 : player.x + 2, player.y + 4, 12, 10);
+      }
+
+      ctx.restore();
+
+      // Draw HUD
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 15px Courier New';
+      const stateStr = player.state === 2 ? 'FUEGO 🔥' : player.state === 1 ? 'SUPER 🍄' : 'NORMAL';
+      const zoneStr = currentZone === 'sub_pipe' ? ' SUBTERRÁNEO 🟢' : currentZone === 'sky_heaven' ? ' CIELO NUBES ☁️' : (inWater ? ' MUNDO ACUÁTICO 🌊' : (inCastle ? ' CASTILLO DE LAVA 🏰' : ''));
+      ctx.fillText(`ETAPA: 1-${currentLevel}${zoneStr} | PTS:${score} | MON:x${coins} | VIDAS:${lives} | MARIO: ${stateStr}`, 15, 28);
+
+      if (levelTransition) {
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 28px Courier New';
+        ctx.textAlign = 'center';
+        ctx.fillText(`¡ETAPA 1-${currentLevel} COMPLETADA!`, canvas.width / 2, canvas.height / 2);
+      }
+
+      if (gameOver) {
+        ctx.fillStyle = 'rgba(0,0,0,0.85)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#ff4444';
+        ctx.font = 'bold 36px Courier New';
+        ctx.textAlign = 'center';
+        ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 40);
+        ctx.font = '16px Courier New';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(`¿Deseas continuar en la Etapa 1-${currentLevel}?`, canvas.width / 2, canvas.height / 2 + 10);
+      }
+
+      if (gameWon) {
+        ctx.fillStyle = 'rgba(0,0,0,0.85)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#44ff44';
+        ctx.font = 'bold 36px Courier New';
+        ctx.textAlign = 'center';
+        ctx.fillText('¡JUEGO COMPLETADO!', canvas.width / 2, canvas.height / 2 - 20);
+        ctx.font = '18px Courier New';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(`¡Has completado las 12 etapas con ${score} puntos!`, canvas.width / 2, canvas.height / 2 + 30);
+      }
+    }
+
+    // Overlay Menu
+    const gameContainer = document.getElementById('game-container');
+    const overlayMenu = document.createElement('div');
+    overlayMenu.style.position = 'absolute';
+    overlayMenu.style.bottom = '40px';
+    overlayMenu.style.left = '0';
+    overlayMenu.style.right = '0';
+    overlayMenu.style.textAlign = 'center';
+    overlayMenu.style.zIndex = '200';
+    overlayMenu.style.display = 'none';
+
+    overlayMenu.innerHTML = `
+      <button class="game-overlay-btn btn-continue" onclick="window.continueGame(); hideMenu();">CONTINUAR (ETAPA ACTUAL)</button>
+      <button class="game-overlay-btn btn-restart" onclick="window.restartGameFromZero(); hideMenu();">REINICIAR DESDE ETAPA 1-1</button>
+    `;
+
+    gameContainer.appendChild(overlayMenu);
+
+    function hideMenu() {
+      overlayMenu.style.display = 'none';
+    }
+
+    buildLevel(currentLevel);
+
+    function loop() {
+      update();
+      draw();
+      if (gameOver && overlayMenu.style.display === 'none') {
+        overlayMenu.style.display = 'block';
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
