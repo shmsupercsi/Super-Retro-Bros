@@ -1,4 +1,5 @@
 {
+  "id": "/super-retro-bros/",
   "name": "Super Retro Bros",
   "short_name": "RetroBros",
   "description": "Juego retro de plataformas con 12 etapas, zonas ocultas y controles t\u00e1ctiles.",
@@ -10,15 +11,15 @@
   "theme_color": "#1e293b",
   "icons": [
     {
-      "src": "icon-192.svg",
+      "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.svg",
+      "src": "icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
